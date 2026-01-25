@@ -1,6 +1,179 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Logo } from './Logo';
+
+type DownloadFormat = 'svg' | 'png' | 'jpg';
+
+// Generate standalone SVG string for download
+const generateLogoSvg = (showText: boolean, color?: string, isDark: boolean = true): string => {
+  const gradientId = "fankatsu-gradient-download";
+  const fillValue = color || `url(#${gradientId})`;
+  const textColor = isDark ? '#FFFFFF' : '#111827';
+
+  // Calculate viewBox based on whether text is shown
+  const width = showText ? 200 : 40;
+  const height = 40;
+
+  let gradientDef = '';
+  if (!color) {
+    gradientDef = `
+      <defs>
+        <linearGradient id="${gradientId}" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#8B5CF6" />
+          <stop offset="1" stop-color="#EC4899" />
+        </linearGradient>
+      </defs>`;
+  }
+
+  let textElement = '';
+  if (showText) {
+    const katsuFill = color || `url(#${gradientId})`;
+    textElement = `
+      <text x="48" y="28" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="800">
+        <tspan fill="${textColor}">FAN</tspan><tspan fill="${katsuFill}">KATSU</tspan>
+      </text>`;
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 ${width} ${height}" width="${width * 4}" height="${height * 4}" fill="none" xmlns="http://www.w3.org/2000/svg">
+  ${gradientDef}
+  <path d="M20 36.5L18.4 34.9C11.2 27.7 6 22.5 6 15.5C6 9.5 10.5 5 16.5 5C18.5 5 20.4 5.6 22 6.8C20.5 8.2 19.5 10.2 19.5 12.5C19.5 16.6 22.9 20 27 20C28.5 20 29.9 19.5 31 18.7L31.5 19.3C32.4 20.3 32.4 21.8 31.5 22.8L20 36.5Z" fill="${fillValue}" />
+  <circle cx="31" cy="11" r="5" fill="${fillValue}" />
+  ${textElement}
+</svg>`;
+};
+
+// Download handler
+const downloadLogo = async (format: DownloadFormat, showText: boolean, color?: string, isDark: boolean = true) => {
+  const svgString = generateLogoSvg(showText, color, isDark);
+  const fileName = showText ? 'fankatsu-logo' : 'fankatsu-symbol';
+
+  if (format === 'svg') {
+    const blob = new Blob([svgString], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${fileName}.svg`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return;
+  }
+
+  // For PNG and JPG, render SVG to canvas
+  const img = new Image();
+  const svgBlob = new Blob([svgString], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(svgBlob);
+
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    const scale = 4; // High resolution
+    canvas.width = img.width * scale;
+    canvas.height = img.height * scale;
+    const ctx = canvas.getContext('2d')!;
+
+    // For JPG, fill with background color
+    if (format === 'jpg') {
+      ctx.fillStyle = isDark ? '#030712' : '#F9FAFB';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0);
+
+    const mimeType = format === 'png' ? 'image/png' : 'image/jpeg';
+    const quality = format === 'jpg' ? 0.95 : undefined;
+
+    canvas.toBlob((blob) => {
+      if (blob) {
+        const downloadUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = `${fileName}.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(downloadUrl);
+      }
+    }, mimeType, quality);
+
+    URL.revokeObjectURL(url);
+  };
+
+  img.src = url;
+};
+
+// Download dropdown component
+const DownloadButton: React.FC<{
+  showText: boolean;
+  color?: string;
+  isDark: boolean;
+  theme: {
+    itemText: string;
+  };
+}> = ({ showText, color, isDark, theme }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const formats: { id: DownloadFormat; label: string }[] = [
+    { id: 'svg', label: 'SVG (Default)' },
+    { id: 'png', label: 'PNG' },
+    { id: 'jpg', label: 'JPG' },
+  ];
+
+  const handleDownload = (format: DownloadFormat) => {
+    downloadLogo(format, showText, color, isDark);
+    setIsOpen(false);
+  };
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200
+          ${isDark
+            ? 'bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white'
+            : 'bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900'
+          }`}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+        </svg>
+        Download
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+        </svg>
+      </button>
+
+      {isOpen && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
+          <div className={`absolute top-full left-1/2 -translate-x-1/2 mt-2 py-1 rounded-lg shadow-xl border z-50 min-w-[120px]
+            ${isDark
+              ? 'bg-gray-800 border-gray-700'
+              : 'bg-white border-gray-200'
+            }`}
+          >
+            {formats.map((format) => (
+              <button
+                key={format.id}
+                onClick={() => handleDownload(format.id)}
+                className={`w-full px-4 py-2 text-left text-xs font-medium transition-colors
+                  ${isDark
+                    ? 'text-gray-300 hover:bg-gray-700 hover:text-white'
+                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                  }`}
+              >
+                {format.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
 
 const App = () => {
   // undefined means "Original Gradient"
@@ -117,7 +290,7 @@ const App = () => {
             isDark={isDark}
         />
         
-        <div className="flex flex-col items-center gap-2 z-10 mt-4">
+        <div className="flex flex-col items-center gap-3 z-10 mt-4">
           <h1 className={`${theme.textSecondary} text-xs font-bold tracking-[0.3em] uppercase transition-colors duration-500`}>Identity System</h1>
           <div className="flex flex-col items-center">
             <p className={`${isDark ? 'text-gray-400' : 'text-gray-500'} text-[10px] font-mono tracking-widest uppercase transition-colors duration-500`}>
@@ -130,28 +303,40 @@ const App = () => {
                 </p>
             )}
           </div>
+          <div className="mt-2">
+            <DownloadButton showText={true} color={displayColor} isDark={isDark} theme={theme} />
+          </div>
         </div>
       </div>
 
       {/* Semantic Variations Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-4xl px-4">
-        
+
         {/* Card 1: Full Lockup */}
-        <div className={`group flex flex-col items-center gap-6 p-10 rounded-2xl border transition-all duration-300 ${theme.cardItem}`}>
-          <Logo className="h-10 w-auto transition-all duration-500" color={displayColor} isDark={isDark} />
+        <div className={`group flex flex-col items-center gap-4 p-8 rounded-2xl border transition-all duration-300 ${theme.cardItem}`}>
+          <div className="h-16 flex items-center justify-center">
+            <Logo className="h-10 w-auto transition-all duration-500" color={displayColor} isDark={isDark} />
+          </div>
           <div className={`${theme.itemText} text-xs font-mono transition-colors`}>Full Lockup</div>
+          <DownloadButton showText={true} color={displayColor} isDark={isDark} theme={theme} />
         </div>
 
         {/* Card 2: Symbol Only */}
-        <div className={`group flex flex-col items-center gap-6 p-10 rounded-2xl border transition-all duration-300 ${theme.cardItem}`}>
-          <Logo className="h-10 w-auto transition-all duration-500" showText={false} color={displayColor} isDark={isDark} />
+        <div className={`group flex flex-col items-center gap-4 p-8 rounded-2xl border transition-all duration-300 ${theme.cardItem}`}>
+          <div className="h-16 flex items-center justify-center">
+            <Logo className="h-10 w-auto transition-all duration-500" showText={false} color={displayColor} isDark={isDark} />
+          </div>
           <div className={`${theme.itemText} text-xs font-mono transition-colors`}>Symbol Only</div>
+          <DownloadButton showText={false} color={displayColor} isDark={isDark} theme={theme} />
         </div>
 
         {/* Card 3: Small Size */}
-        <div className={`group flex flex-col items-center gap-6 p-10 rounded-2xl border transition-all duration-300 ${theme.cardItem}`}>
-          <Logo className="h-6 w-auto transition-all duration-500" color={displayColor} isDark={isDark} />
+        <div className={`group flex flex-col items-center gap-4 p-8 rounded-2xl border transition-all duration-300 ${theme.cardItem}`}>
+          <div className="h-16 flex items-center justify-center">
+            <Logo className="h-6 w-auto transition-all duration-500" color={displayColor} isDark={isDark} />
+          </div>
           <div className={`${theme.itemText} text-xs font-mono transition-colors`}>Small / Header</div>
+          <DownloadButton showText={true} color={displayColor} isDark={isDark} theme={theme} />
         </div>
 
       </div>
